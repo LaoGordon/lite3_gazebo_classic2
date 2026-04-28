@@ -5,6 +5,7 @@
 #ifndef STATETROTTING_H
 #define STATETROTTING_H
 #include <unitree_guide_controller/control/BalanceCtrl.h>
+#include <unitree_guide_controller/control/CtrlComponent.h>
 #include <unitree_guide_controller/gait/GaitGenerator.h>
 #include "controller_common/FSM/FSMState.h"
 
@@ -48,6 +49,7 @@ private:
      */
     bool checkStepOrNot();
 
+    CtrlComponent &ctrl_component_;
     std::shared_ptr<Estimator> &estimator_;
     std::shared_ptr<QuadrupedRobot> &robot_model_;
     std::shared_ptr<BalanceCtrl> &balance_ctrl_;

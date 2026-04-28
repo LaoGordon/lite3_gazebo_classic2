@@ -198,3 +198,67 @@ unitree_guide_controller:
       - linear_acceleration.y
       - linear_acceleration.z
 
+    # Gait parameters
+    gait:
+      period: 0.45
+      st_ratio: 0.5
+      bias: [0.0, 0.5, 0.5, 0.0]
+      gait_height: 0.08
+      k_x: 0.005
+      k_y: 0.005
+      k_yaw: 0.005
+
+    # Trotting state control parameters
+    trotting:
+      kp_body_x: 50.0
+      kp_body_y: 50.0
+      kp_body_z: 50.0
+      kd_body_x: 10.0
+      kd_body_y: 10.0
+      kd_body_z: 10.0
+      kp_orientation: 780.0
+      kd_orientation_x: 70.0
+      kd_orientation_y: 70.0
+      kd_orientation_z: 70.0
+      kp_swing_x: 400.0
+      kp_swing_y: 400.0
+      kp_swing_z: 400.0
+      kd_swing_x: 10.0
+      kd_swing_y: 10.0
+      kd_swing_z: 10.0
+      v_x_max: 0.4
+      v_x_min: -0.4
+      v_y_max: 0.3
+      v_y_min: -0.3
+      w_yaw_max: 0.2
+      w_yaw_min: -0.2
+      vel_rate_limit: 0.2
+      pos_rate_limit: 0.05
+      dd_pcd_x_limit: 3.0
+      dd_pcd_y_limit: 3.0
+      dd_pcd_z_limit: 5.0
+      d_wbd_x_limit: 40.0
+      d_wbd_y_limit: 40.0
+      d_wbd_z_limit: 10.0
+      step_vel_threshold: 0.03
+      step_pos_error_threshold: 0.08
+      step_vel_error_threshold: 0.05
+      step_yaw_threshold: 0.05
+      swing_kp: 30.0
+      swing_kd: 2.5
+      stance_kp: 3.0
+      stance_kd: 1.5
+
+    # Balance QP controller parameters
+    balance:
+      alpha: 0.001
+      beta: 0.1
+      friction_ratio: 0.6
+      s_diagonal: [20.0, 20.0, 50.0, 450.0, 450.0, 450.0]
+      w_diagonal: [10.0, 10.0, 4.0, 10.0, 10.0, 4.0, 10.0, 10.0, 4.0, 10.0, 10.0, 4.0]
+      u_diagonal: [3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0]
+
+    # Estimator parameters
+    estimator:
+      low_pass_cutoff_freq: 3.0
+

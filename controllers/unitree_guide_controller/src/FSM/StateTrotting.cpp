@@ -12,22 +12,26 @@
 StateTrotting::StateTrotting(CtrlInterfaces &ctrl_interfaces,
                              CtrlComponent &ctrl_component) : FSMState(FSMStateName::TROTTING, "trotting",
                                                                        ctrl_interfaces),
+                                                              ctrl_component_(ctrl_component),
                                                               estimator_(ctrl_component.estimator_),
                                                               robot_model_(ctrl_component.robot_model_),
                                                               balance_ctrl_(ctrl_component.balance_ctrl_),
                                                               wave_generator_(ctrl_component.wave_generator_),
                                                               gait_generator_(ctrl_component) {
-    gait_height_ = 0.08;
-    Kpp = Vec3(50, 50, 50).asDiagonal(); 
-    Kdp = Vec3(10, 10, 10).asDiagonal();
-    kp_w_ = 780;
-    Kd_w_ = Vec3(70, 70, 70).asDiagonal();
-    Kp_swing_ = Vec3(400, 400, 400).asDiagonal();
-    Kd_swing_ = Vec3(10, 10, 10).asDiagonal();
+    const auto& tp = ctrl_component.trotting_params;
+    const auto& gp = ctrl_component.gait_params;
 
-    v_x_limit_ << -0.4, 0.4;
-    v_y_limit_ << -0.3, 0.3;
-    w_yaw_limit_ << -0.2, 0.2;
+    gait_height_ = gp.gait_height;
+    Kpp = Vec3(tp.kp_body_x, tp.kp_body_y, tp.kp_body_z).asDiagonal();
+    Kdp = Vec3(tp.kd_body_x, tp.kd_body_y, tp.kd_body_z).asDiagonal();
+    kp_w_ = tp.kp_orientation;
+    Kd_w_ = Vec3(tp.kd_orientation_x, tp.kd_orientation_y, tp.kd_orientation_z).asDiagonal();
+    Kp_swing_ = Vec3(tp.kp_swing_x, tp.kp_swing_y, tp.kp_swing_z).asDiagonal();
+    Kd_swing_ = Vec3(tp.kd_swing_x, tp.kd_swing_y, tp.kd_swing_z).asDiagonal();
+
+    v_x_limit_ << tp.v_x_min, tp.v_x_max;
+    v_y_limit_ << tp.v_y_min, tp.v_y_max;
+    w_yaw_limit_ << tp.w_yaw_min, tp.w_yaw_max;
     dt_ = 1.0 / ctrl_interfaces_.frequency_;
 }
 
@@ -100,18 +104,20 @@ void StateTrotting::getUserCmd() {
 }
 
 void StateTrotting::calcCmd() {
+    const auto& tp = ctrl_component_.trotting_params;
+
     /* Movement */
     vel_target_ = B2G_RotMat * v_cmd_body_;
 
     vel_target_(0) =
-            saturation(vel_target_(0), Vec2(vel_body_(0) - 0.2, vel_body_(0) + 0.2));
+            saturation(vel_target_(0), Vec2(vel_body_(0) - tp.vel_rate_limit, vel_body_(0) + tp.vel_rate_limit));
     vel_target_(1) =
-            saturation(vel_target_(1), Vec2(vel_body_(1) - 0.2, vel_body_(1) + 0.2));
+            saturation(vel_target_(1), Vec2(vel_body_(1) - tp.vel_rate_limit, vel_body_(1) + tp.vel_rate_limit));
 
     pcd_(0) = saturation(pcd_(0) + vel_target_(0) * dt_,
-                         Vec2(pos_body_(0) - 0.05, pos_body_(0) + 0.05));
+                         Vec2(pos_body_(0) - tp.pos_rate_limit, pos_body_(0) + tp.pos_rate_limit));
     pcd_(1) = saturation(pcd_(1) + vel_target_(1) * dt_,
-                         Vec2(pos_body_(1) - 0.05, pos_body_(1) + 0.05));
+                         Vec2(pos_body_(1) - tp.pos_rate_limit, pos_body_(1) + tp.pos_rate_limit));
 
     vel_target_(2) = 0;
 
@@ -122,6 +128,8 @@ void StateTrotting::calcCmd() {
 }
 
 void StateTrotting::calcTau() {
+    const auto& tp = ctrl_component_.trotting_params;
+
     pos_error_ = pcd_ - pos_body_;
     vel_error_ = vel_target_ - vel_body_;
 
@@ -129,13 +137,13 @@ void StateTrotting::calcTau() {
     Vec3 d_wbd = kp_w_ * rotMatToExp(Rd * G2B_RotMat) +
                  Kd_w_ * (w_cmd_global_ - estimator_->getGyroGlobal());
 
-    dd_pcd(0) = saturation(dd_pcd(0), Vec2(-3, 3));
-    dd_pcd(1) = saturation(dd_pcd(1), Vec2(-3, 3));
-    dd_pcd(2) = saturation(dd_pcd(2), Vec2(-5, 5));
+    dd_pcd(0) = saturation(dd_pcd(0), Vec2(-tp.dd_pcd_x_limit, tp.dd_pcd_x_limit));
+    dd_pcd(1) = saturation(dd_pcd(1), Vec2(-tp.dd_pcd_y_limit, tp.dd_pcd_y_limit));
+    dd_pcd(2) = saturation(dd_pcd(2), Vec2(-tp.dd_pcd_z_limit, tp.dd_pcd_z_limit));
 
-    d_wbd(0) = saturation(d_wbd(0), Vec2(-40, 40));
-    d_wbd(1) = saturation(d_wbd(1), Vec2(-40, 40));
-    d_wbd(2) = saturation(d_wbd(2), Vec2(-10, 10));
+    d_wbd(0) = saturation(d_wbd(0), Vec2(-tp.d_wbd_x_limit, tp.d_wbd_x_limit));
+    d_wbd(1) = saturation(d_wbd(1), Vec2(-tp.d_wbd_y_limit, tp.d_wbd_y_limit));
+    d_wbd(2) = saturation(d_wbd(2), Vec2(-tp.d_wbd_z_limit, tp.d_wbd_z_limit));
 
     const Vec34 pos_feet_body_global = estimator_->getFeetPos2Body();
     Vec34 force_feet_global =
@@ -182,28 +190,33 @@ void StateTrotting::calcQQd() {
 }
 
 void StateTrotting::calcGain() const {
+    const auto& tp = ctrl_component_.trotting_params;
     for (int i(0); i < 4; ++i) {
         if (wave_generator_->contact_(i) == 0) {
             // swing gain
             for (int j = 0; j < 3; j++) {
-                ctrl_interfaces_.joint_kp_command_interface_[i * 3 + j].get().set_value(30);
-                ctrl_interfaces_.joint_kd_command_interface_[i * 3 + j].get().set_value(2.5);
+                ctrl_interfaces_.joint_kp_command_interface_[i * 3 + j].get().set_value(tp.swing_kp);
+                ctrl_interfaces_.joint_kd_command_interface_[i * 3 + j].get().set_value(tp.swing_kd);
             }
         } else {
             // stable gain
             for (int j = 0; j < 3; j++) {
-                ctrl_interfaces_.joint_kp_command_interface_[i * 3 + j].get().set_value(3);
-                ctrl_interfaces_.joint_kd_command_interface_[i * 3 + j].get().set_value(1.5);
+                ctrl_interfaces_.joint_kp_command_interface_[i * 3 + j].get().set_value(tp.stance_kp);
+                ctrl_interfaces_.joint_kd_command_interface_[i * 3 + j].get().set_value(tp.stance_kd);
             }
         }
     }
 }
 
 bool StateTrotting::checkStepOrNot() {
-    if (fabs(v_cmd_body_(0)) > 0.03 || fabs(v_cmd_body_(1)) > 0.03 ||
-        fabs(pos_error_(0)) > 0.08 || fabs(pos_error_(1)) > 0.08 ||
-        fabs(vel_error_(0)) > 0.05 || fabs(vel_error_(1)) > 0.05 ||
-        fabs(d_yaw_cmd_) > 0.05) {
+    const auto& tp = ctrl_component_.trotting_params;
+    if (fabs(v_cmd_body_(0)) > tp.step_vel_threshold ||
+        fabs(v_cmd_body_(1)) > tp.step_vel_threshold ||
+        fabs(pos_error_(0)) > tp.step_pos_error_threshold ||
+        fabs(pos_error_(1)) > tp.step_pos_error_threshold ||
+        fabs(vel_error_(0)) > tp.step_vel_error_threshold ||
+        fabs(vel_error_(1)) > tp.step_vel_error_threshold ||
+        fabs(d_yaw_cmd_) > tp.step_yaw_threshold) {
         return true;
     }
     return false;

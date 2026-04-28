@@ -124,6 +124,11 @@ namespace unitree_guide_controller {
         std::chrono::time_point<std::chrono::steady_clock> last_update_time_;
         double update_frequency_;
 
+        GaitParams gait_params_;
+        TrottingParams trotting_params_;
+        BalanceParams balance_params_;
+        EstimatorParams estimator_params_;
+
         std::shared_ptr<FSMState> getNextState(FSMStateName stateName) const;
         static FSMStateName modeRequestToState(int mode_request);
 

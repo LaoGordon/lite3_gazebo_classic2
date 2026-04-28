@@ -12,13 +12,13 @@
 
 #include "quadProgpp/QuadProg++.hh"
 
-BalanceCtrl::BalanceCtrl(const std::shared_ptr<QuadrupedRobot> &robot) {
+BalanceCtrl::BalanceCtrl(const std::shared_ptr<QuadrupedRobot> &robot, const BalanceParams &params) {
     mass_ = robot->mass_;
 
-    alpha_ = 0.001;
-    beta_ = 0.1;
+    alpha_ = params.alpha;
+    beta_ = params.beta;
     g_ << 0, 0, -9.81;
-    friction_ratio_ = 0.6;
+    friction_ratio_ = params.friction_ratio;
     friction_mat_ << 1, 0, friction_ratio_, -1, 0, friction_ratio_, 0, 1, friction_ratio_, 0, -1,
             friction_ratio_, 0, 0, 1;
             
@@ -26,15 +26,9 @@ BalanceCtrl::BalanceCtrl(const std::shared_ptr<QuadrupedRobot> &robot) {
 
     Ib_ = robot->Ib_;
 
-    Vec6 s;
-    Vec12 w, u;
-    w << 10, 10, 4, 10, 10, 4, 10, 10, 4, 10, 10, 4;
-    u << 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3;
-    s << 20, 20, 50, 450, 450, 450;
-
-    S_ = s.asDiagonal();
-    W_ = w.asDiagonal();
-    U_ = u.asDiagonal();
+    S_ = params.s_diagonal.asDiagonal();
+    W_ = params.w_diagonal.asDiagonal();
+    U_ = params.u_diagonal.asDiagonal();
 
     F_prev_.setZero();
 }

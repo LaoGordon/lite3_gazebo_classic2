@@ -134,8 +134,6 @@ namespace unitree_guide_controller
 
             get_node()->get_parameter("update_rate", ctrl_interfaces_.frequency_);
             RCLCPP_INFO(get_node()->get_logger(), "Controller Manager Update Rate: %d Hz", ctrl_interfaces_.frequency_);
-
-            ctrl_component_.estimator_ = std::make_shared<Estimator>(ctrl_interfaces_, ctrl_component_);
         }
         catch (const std::exception& e)
         {
@@ -149,6 +147,118 @@ namespace unitree_guide_controller
     controller_interface::CallbackReturn UnitreeGuideController::on_configure(
         const rclcpp_lifecycle::State& /*previous_state*/)
     {
+        gait_params_.period = auto_declare<double>("gait.period", 0.45);
+        gait_params_.st_ratio = auto_declare<double>("gait.st_ratio", 0.5);
+        {
+            auto bias_vec = auto_declare<std::vector<double>>("gait.bias", {0.0, 0.5, 0.5, 0.0});
+            gait_params_.bias = Vec4(bias_vec[0], bias_vec[1], bias_vec[2], bias_vec[3]);
+        }
+        gait_params_.gait_height = auto_declare<double>("gait.gait_height", 0.08);
+        gait_params_.k_x = auto_declare<double>("gait.k_x", 0.005);
+        gait_params_.k_y = auto_declare<double>("gait.k_y", 0.005);
+        gait_params_.k_yaw = auto_declare<double>("gait.k_yaw", 0.005);
+
+        trotting_params_.kp_body_x = auto_declare<double>("trotting.kp_body_x", 50.0);
+        trotting_params_.kp_body_y = auto_declare<double>("trotting.kp_body_y", 50.0);
+        trotting_params_.kp_body_z = auto_declare<double>("trotting.kp_body_z", 50.0);
+        trotting_params_.kd_body_x = auto_declare<double>("trotting.kd_body_x", 10.0);
+        trotting_params_.kd_body_y = auto_declare<double>("trotting.kd_body_y", 10.0);
+        trotting_params_.kd_body_z = auto_declare<double>("trotting.kd_body_z", 10.0);
+        trotting_params_.kp_orientation = auto_declare<double>("trotting.kp_orientation", 780.0);
+        trotting_params_.kd_orientation_x = auto_declare<double>("trotting.kd_orientation_x", 70.0);
+        trotting_params_.kd_orientation_y = auto_declare<double>("trotting.kd_orientation_y", 70.0);
+        trotting_params_.kd_orientation_z = auto_declare<double>("trotting.kd_orientation_z", 70.0);
+        trotting_params_.kp_swing_x = auto_declare<double>("trotting.kp_swing_x", 400.0);
+        trotting_params_.kp_swing_y = auto_declare<double>("trotting.kp_swing_y", 400.0);
+        trotting_params_.kp_swing_z = auto_declare<double>("trotting.kp_swing_z", 400.0);
+        trotting_params_.kd_swing_x = auto_declare<double>("trotting.kd_swing_x", 10.0);
+        trotting_params_.kd_swing_y = auto_declare<double>("trotting.kd_swing_y", 10.0);
+        trotting_params_.kd_swing_z = auto_declare<double>("trotting.kd_swing_z", 10.0);
+        trotting_params_.v_x_max = auto_declare<double>("trotting.v_x_max", 0.4);
+        trotting_params_.v_x_min = auto_declare<double>("trotting.v_x_min", -0.4);
+        trotting_params_.v_y_max = auto_declare<double>("trotting.v_y_max", 0.3);
+        trotting_params_.v_y_min = auto_declare<double>("trotting.v_y_min", -0.3);
+        trotting_params_.w_yaw_max = auto_declare<double>("trotting.w_yaw_max", 0.2);
+        trotting_params_.w_yaw_min = auto_declare<double>("trotting.w_yaw_min", -0.2);
+        trotting_params_.vel_rate_limit = auto_declare<double>("trotting.vel_rate_limit", 0.2);
+        trotting_params_.pos_rate_limit = auto_declare<double>("trotting.pos_rate_limit", 0.05);
+        trotting_params_.dd_pcd_x_limit = auto_declare<double>("trotting.dd_pcd_x_limit", 3.0);
+        trotting_params_.dd_pcd_y_limit = auto_declare<double>("trotting.dd_pcd_y_limit", 3.0);
+        trotting_params_.dd_pcd_z_limit = auto_declare<double>("trotting.dd_pcd_z_limit", 5.0);
+        trotting_params_.d_wbd_x_limit = auto_declare<double>("trotting.d_wbd_x_limit", 40.0);
+        trotting_params_.d_wbd_y_limit = auto_declare<double>("trotting.d_wbd_y_limit", 40.0);
+        trotting_params_.d_wbd_z_limit = auto_declare<double>("trotting.d_wbd_z_limit", 10.0);
+        trotting_params_.step_vel_threshold = auto_declare<double>("trotting.step_vel_threshold", 0.03);
+        trotting_params_.step_pos_error_threshold = auto_declare<double>("trotting.step_pos_error_threshold", 0.08);
+        trotting_params_.step_vel_error_threshold = auto_declare<double>("trotting.step_vel_error_threshold", 0.05);
+        trotting_params_.step_yaw_threshold = auto_declare<double>("trotting.step_yaw_threshold", 0.05);
+        trotting_params_.swing_kp = auto_declare<double>("trotting.swing_kp", 30.0);
+        trotting_params_.swing_kd = auto_declare<double>("trotting.swing_kd", 2.5);
+        trotting_params_.stance_kp = auto_declare<double>("trotting.stance_kp", 3.0);
+        trotting_params_.stance_kd = auto_declare<double>("trotting.stance_kd", 1.5);
+
+        balance_params_.alpha = auto_declare<double>("balance.alpha", 0.001);
+        balance_params_.beta = auto_declare<double>("balance.beta", 0.1);
+        balance_params_.friction_ratio = auto_declare<double>("balance.friction_ratio", 0.6);
+        {
+            auto s_diag = auto_declare<std::vector<double>>("balance.s_diagonal",
+                {20.0, 20.0, 50.0, 450.0, 450.0, 450.0});
+            balance_params_.s_diagonal = Vec6(s_diag.data());
+        }
+        {
+            auto w_diag = auto_declare<std::vector<double>>("balance.w_diagonal",
+                {10.0, 10.0, 4.0, 10.0, 10.0, 4.0, 10.0, 10.0, 4.0, 10.0, 10.0, 4.0});
+            balance_params_.w_diagonal = Vec12(w_diag.data());
+        }
+        {
+            auto u_diag = auto_declare<std::vector<double>>("balance.u_diagonal",
+                {3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0});
+            balance_params_.u_diagonal = Vec12(u_diag.data());
+        }
+
+        estimator_params_.low_pass_cutoff_freq = auto_declare<double>("estimator.low_pass_cutoff_freq", 3.0);
+
+        if (gait_params_.period <= 0) {
+            RCLCPP_ERROR(get_node()->get_logger(), "gait.period must be positive, got %f", gait_params_.period);
+            return CallbackReturn::ERROR;
+        }
+        if (gait_params_.st_ratio <= 0 || gait_params_.st_ratio >= 1) {
+            RCLCPP_ERROR(get_node()->get_logger(), "gait.st_ratio must be in (0, 1), got %f", gait_params_.st_ratio);
+            return CallbackReturn::ERROR;
+        }
+        if (balance_params_.friction_ratio <= 0 || balance_params_.friction_ratio >= 1) {
+            RCLCPP_ERROR(get_node()->get_logger(), "balance.friction_ratio must be in (0, 1), got %f",
+                         balance_params_.friction_ratio);
+            return CallbackReturn::ERROR;
+        }
+        if (trotting_params_.v_x_max < trotting_params_.v_x_min) {
+            RCLCPP_ERROR(get_node()->get_logger(), "trotting.v_x_max (%f) must be >= v_x_min (%f)",
+                         trotting_params_.v_x_max, trotting_params_.v_x_min);
+            return CallbackReturn::ERROR;
+        }
+        if (trotting_params_.v_y_max < trotting_params_.v_y_min) {
+            RCLCPP_ERROR(get_node()->get_logger(), "trotting.v_y_max (%f) must be >= v_y_min (%f)",
+                         trotting_params_.v_y_max, trotting_params_.v_y_min);
+            return CallbackReturn::ERROR;
+        }
+        if (trotting_params_.w_yaw_max < trotting_params_.w_yaw_min) {
+            RCLCPP_ERROR(get_node()->get_logger(), "trotting.w_yaw_max (%f) must be >= w_yaw_min (%f)",
+                         trotting_params_.w_yaw_max, trotting_params_.w_yaw_min);
+            return CallbackReturn::ERROR;
+        }
+        if (estimator_params_.low_pass_cutoff_freq <= 0) {
+            RCLCPP_ERROR(get_node()->get_logger(), "estimator.low_pass_cutoff_freq must be positive, got %f",
+                         estimator_params_.low_pass_cutoff_freq);
+            return CallbackReturn::ERROR;
+        }
+
+        ctrl_component_.gait_params = gait_params_;
+        ctrl_component_.trotting_params = trotting_params_;
+        ctrl_component_.balance_params = balance_params_;
+        ctrl_component_.estimator_params = estimator_params_;
+
+        ctrl_component_.estimator_ = std::make_shared<Estimator>(ctrl_interfaces_, ctrl_component_);
+
         last_cmd_vel_time_ = get_node()->now();
 
         cmd_vel_subscription_ = get_node()->create_subscription<geometry_msgs::msg::Twist>(
@@ -173,10 +283,12 @@ namespace unitree_guide_controller
             {
                 ctrl_component_.robot_model_ = std::make_shared<QuadrupedRobot>(
                     ctrl_interfaces_, msg->data, feet_names_, base_name_, stand_pos_);
-                ctrl_component_.balance_ctrl_ = std::make_shared<BalanceCtrl>(ctrl_component_.robot_model_);
+                ctrl_component_.balance_ctrl_ = std::make_shared<BalanceCtrl>(
+                    ctrl_component_.robot_model_, ctrl_component_.balance_params);
             });
 
-        ctrl_component_.wave_generator_ = std::make_shared<WaveGenerator>(0.45, 0.5, Vec4(0, 0.5, 0.5, 0));
+        ctrl_component_.wave_generator_ = std::make_shared<WaveGenerator>(
+            gait_params_.period, gait_params_.st_ratio, gait_params_.bias);
 
         return CallbackReturn::SUCCESS;
     }
