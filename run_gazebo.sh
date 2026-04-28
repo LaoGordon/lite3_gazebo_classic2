@@ -24,13 +24,13 @@ echo -e "${YELLOW}[1/5] 清理残留的 Gazebo 进程...${NC}"
 pkill -9 -x gzserver 2>/dev/null || true
 pkill -9 -x gzclient 2>/dev/null || true
 pkill -9 -x gazebo 2>/dev/null || true
-ps aux | grep -E "gazebo|gzserver|gzclient" | grep -v grep | grep -v run_gazebo.sh | awk '{print $2}' | xargs -r kill -9 2>/dev/null || true
+ps aux | grep -E "gazebo|gzserver|gzclient" | grep -v grep | awk -v me="$$" -v parent="$PPID" '$2 != me && $2 != parent {print $2}' | xargs -r kill -9 2>/dev/null || true
 sleep 1
 
-REMAINING=$(ps aux | grep -E "(gazebo|gzserver|gzclient)" | grep -v grep | wc -l)
+REMAINING=$(ps aux | grep -E "(gazebo|gzserver|gzclient)" | grep -v grep | awk -v me="$$" -v parent="$PPID" '$2 != me && $2 != parent' | wc -l)
 if [ "$REMAINING" -gt 0 ]; then
     echo -e "${RED}警告：仍有 $REMAINING 个 Gazebo 相关进程在运行${NC}"
-    ps aux | grep -E "(gazebo|gzserver|gzclient)" | grep -v grep
+    ps aux | grep -E "(gazebo|gzserver|gzclient)" | grep -v grep | awk -v me="$$" -v parent="$PPID" '$2 != me && $2 != parent'
     echo -e "${YELLOW}尝试使用 fuser 清理端口...${NC}"
     fuser -k 11345/tcp 2>/dev/null || true
     sleep 1
