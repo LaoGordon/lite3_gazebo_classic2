@@ -129,6 +129,9 @@ namespace unitree_guide_controller {
         BalanceParams balance_params_;
         EstimatorParams estimator_params_;
 
+        bool auto_init_ = true;
+        bool auto_init_pending_ = false;
+
         std::shared_ptr<FSMState> getNextState(FSMStateName stateName) const;
         static FSMStateName modeRequestToState(int mode_request);
 

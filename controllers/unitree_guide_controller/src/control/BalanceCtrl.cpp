@@ -2,8 +2,8 @@
 // Created by tlab-uav on 24-9-16.
 //
 
+#include <cmath>
 #include <fstream>
-#include <limits>
 
 #include "unitree_guide_controller/control/BalanceCtrl.h"
 
@@ -30,6 +30,7 @@ BalanceCtrl::BalanceCtrl(const std::shared_ptr<QuadrupedRobot> &robot, const Bal
     W_ = params.w_diagonal.asDiagonal();
     U_ = params.u_diagonal.asDiagonal();
 
+    F_.setZero();
     F_prev_.setZero();
 }
 
@@ -138,18 +139,22 @@ void BalanceCtrl::solveQP() {
     }
 
     const double result = solve_quadprog(G, g0, CE, ce0, CI, ci0, x);
+    const bool qp_failed = !std::isfinite(result);
 
     {
         static int fail_count = 0;
         static int iter_count = 0;
         iter_count++;
+        if (qp_failed) {
+            fail_count++;
+            F_ = F_prev_;
+        }
         if (fail_count > 0 || iter_count == 1 || iter_count % 5000 == 0) {
             std::ofstream qp_log("/tmp/qp_fail.log");
             qp_log << "QP: fail=" << fail_count << " iter=" << iter_count
                     << " (" << (100.0 * fail_count / iter_count) << "%)" << std::endl;
         }
-        if (result == std::numeric_limits<double>::infinity()) {
-            fail_count++;
+        if (qp_failed) {
             return;
         }
     }

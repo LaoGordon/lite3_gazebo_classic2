@@ -102,6 +102,12 @@ namespace unitree_guide_controller
 
             current_state_->enter();
             mode_ = FSMMode::NORMAL;
+
+            if (auto_init_pending_ && current_state_->state_name == FSMStateName::FIXEDSTAND)
+            {
+                ctrl_interfaces_.motion_command_.requested_state_ = FSMStateName::TROTTING;
+                auto_init_pending_ = false;
+            }
         }
 
         return controller_interface::return_type::OK;
@@ -131,6 +137,7 @@ namespace unitree_guide_controller
             stand_kp_ = auto_declare<double>("stand_kp", stand_kp_);
             stand_kd_ = auto_declare<double>("stand_kd", stand_kd_);
             cmd_vel_timeout_ = auto_declare<double>("cmd_vel_timeout", cmd_vel_timeout_);
+            auto_init_ = auto_declare<bool>("auto_init", auto_init_);
 
             get_node()->get_parameter("update_rate", ctrl_interfaces_.frequency_);
             RCLCPP_INFO(get_node()->get_logger(), "Controller Manager Update Rate: %d Hz", ctrl_interfaces_.frequency_);
@@ -341,7 +348,16 @@ namespace unitree_guide_controller
         next_state_ = current_state_;
         next_state_name_ = current_state_->state_name;
         mode_ = FSMMode::NORMAL;
-        ctrl_interfaces_.motion_command_.requested_state_ = FSMStateName::FIXEDDOWN;
+        if (auto_init_)
+        {
+            ctrl_interfaces_.motion_command_.requested_state_ = FSMStateName::FIXEDSTAND;
+            auto_init_pending_ = true;
+        }
+        else
+        {
+            ctrl_interfaces_.motion_command_.requested_state_ = FSMStateName::FIXEDDOWN;
+            auto_init_pending_ = false;
+        }
         ctrl_interfaces_.motion_command_.reset_twist();
 
         return CallbackReturn::SUCCESS;
